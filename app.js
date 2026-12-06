@@ -407,7 +407,20 @@ function buildNextRound(tournament) {
   const rounds = tournament.knockoutRounds;
   const last = rounds[rounds.length - 1];
 
-  if (!last || !last.matches.length || !last.matches.every(match => match.played)) return;
+  if (!last || !last.matches.length) return;
+
+  // Empty bracket slots must not block progression. A one-sided BYE
+  // advances its only team; a fully empty slot is simply marked complete.
+  last.matches.forEach(match => {
+    if (match.bye) {
+      if (match.home && !match.away) match.winner = match.home;
+      else if (match.away && !match.home) match.winner = match.away;
+      else if (!match.home && !match.away) match.winner = null;
+      match.played = true;
+    }
+  });
+
+  if (!last.matches.every(match => match.played && (match.winner || (!match.home && !match.away)))) return;
 
   const winners = last.matches.map(match => match.winner).filter(Boolean);
 
