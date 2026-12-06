@@ -1056,6 +1056,33 @@ function renderBracket(tournament) {
 }
 
 function renderDetail(tournament) {
+  // Recover a knockout round that was fully completed before the next
+  // round was generated (for example, an existing tournament after refresh).
+  if (tournament.knockoutRounds?.length && tournament.status !== "done") {
+    const roundsBefore = tournament.knockoutRounds.length;
+    const statusBefore = tournament.status;
+    const lastRound = tournament.knockoutRounds[tournament.knockoutRounds.length - 1];
+
+    if (lastRound?.matches?.length) {
+      lastRound.matches.forEach(match => {
+        if (match.played && !match.winner &&
+            Number.isInteger(Number(match.homeScore)) &&
+            Number.isInteger(Number(match.awayScore)) &&
+            match.homeScore !== null && match.awayScore !== null &&
+            Number(match.homeScore) !== Number(match.awayScore)) {
+          match.winner = Number(match.homeScore) > Number(match.awayScore)
+            ? match.home : match.away;
+        }
+      });
+      buildNextRound(tournament);
+    }
+
+    if (tournament.knockoutRounds.length !== roundsBefore ||
+        tournament.status !== statusBefore) {
+      saveData();
+    }
+  }
+
   const container = document.getElementById("tournamentDetail");
   if (!tournament) return;
 
