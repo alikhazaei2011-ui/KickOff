@@ -362,6 +362,10 @@ function createKnockoutRound(teams) {
     const home = slots[i];
     const away = slots[i + 1];
 
+    // Do not create a visible fixture for two empty bracket slots.
+    if (!home && !away) continue;
+
+    const bye = !home || !away;
     matches.push({
       id: uid(),
       home: home?.id || null,
@@ -372,9 +376,9 @@ function createKnockoutRound(teams) {
       awayYellow: 0,
       homeRed: 0,
       awayRed: 0,
-      winner: null,
-      played: false,
-      bye: !home || !away
+      winner: bye ? (home?.id || away?.id || null) : null,
+      played: bye,
+      bye
     });
   }
 
@@ -390,73 +394,87 @@ function roundName(size) {
 }
 
 function advanceByes(tournament) {
-  const round = tournament.knockoutRounds[0];
-  if (!round) return;
-
-  round.matches.forEach(match => {
-    if (match.bye && (match.home || match.away)) {
-      match.winner = match.home || match.away;
-      match.played = true;
-    }
-  });
-
   buildNextRound(tournament);
 }
 
+/*
+ * Advances a knockout bracket exactly once when every real fixture in the
+ * current round has a winner. Empty legacy placeholders are ignored, and
+ * one-team BYEs advance automatically.
+ */
 function buildNextRound(tournament) {
-  const rounds = tournament.knockoutRounds;
+  const rounds = tournament.knockoutRounds || [];
   const last = rounds[rounds.length - 1];
+  if (!last || !Array.isArray(last.matches) || !last.matches.length) return;
 
-  if (!last || !last.matches.length) return;
+  const activeMatches = last.matches.filter(match => match.home || match.away);
+  if (!activeMatches.length) return;
 
-  // Empty bracket slots must not block progression. A one-sided BYE
-  // advances its only team; a fully empty slot is simply marked complete.
-  last.matches.forEach(match => {
-    if (match.bye) {
-      if (match.home && !match.away) match.winner = match.home;
-      else if (match.away && !match.home) match.winner = match.away;
-      else if (!match.home && !match.away) match.winner = null;
+  for (const match of activeMatches) {
+    const hasHome = Boolean(match.home);
+    const hasAway = Boolean(match.away);
+
+    if (hasHome !== hasAway) {
+      match.winner = match.home || match.away;
       match.played = true;
+      match.bye = true;
+      continue;
     }
-  });
 
-  if (!last.matches.every(match => match.played && (match.winner || (!match.home && !match.away)))) return;
+    // Repair older saved tournaments whose score was saved but winner was not.
+    if (!match.winner && match.played &&
+        match.homeScore !== null && match.awayScore !== null &&
+        Number(match.homeScore) !== Number(match.awayScore)) {
+      match.winner = Number(match.homeScore) > Number(match.awayScore)
+        ? match.home : match.away;
+    }
 
-  const winners = last.matches.map(match => match.winner).filter(Boolean);
+    if (!match.played || !match.winner ||
+        (match.winner !== match.home && match.winner !== match.away)) {
+      return;
+    }
+  }
+
+  const winners = activeMatches.map(match => match.winner).filter(Boolean);
+  if (!winners.length) return;
 
   if (winners.length === 1) {
-    const finalMatch = last.matches.length === 1 ? last.matches[0] : null;
+    const finalMatch = activeMatches.length === 1 ? activeMatches[0] : null;
     const runnerUpId = finalMatch
       ? (finalMatch.home === winners[0] ? finalMatch.away : finalMatch.home)
       : null;
-
     finishTournament(tournament, winners[0], runnerUpId);
     return;
   }
 
-  if (winners.length < 2 || last.matches.length === 1) return;
-
   const nextMatches = [];
-
   for (let i = 0; i < winners.length; i += 2) {
+    const home = winners[i];
+    const away = winners[i + 1] || null;
+    const bye = !away;
+
     nextMatches.push({
       id: uid(),
-      home: winners[i],
-      away: winners[i + 1] || null,
+      home,
+      away,
       homeScore: null,
       awayScore: null,
       homeYellow: 0,
       awayYellow: 0,
       homeRed: 0,
       awayRed: 0,
-      winner: winners[i + 1] ? null : winners[i],
-      played: !winners[i + 1],
-      bye: !winners[i + 1]
+      winner: bye ? home : null,
+      played: bye,
+      bye
     });
   }
 
-  rounds.push({ name: roundName(winners.length), matches: nextMatches });
+  rounds.push({
+    name: roundName(Math.pow(2, Math.ceil(Math.log2(winners.length)))),
+    matches: nextMatches
+  });
 
+  // If the new round consists only of automatic BYEs, continue immediately.
   if (nextMatches.every(match => match.played)) buildNextRound(tournament);
 }
 
