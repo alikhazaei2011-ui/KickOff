@@ -885,10 +885,14 @@ function renderGroupSection(tournament) {
 
 function renderLeagueSection(tournament) {
   const ids = allTeams(tournament).map(team => team.id);
+  const allPlayed = tournament.leagueMatches.length > 0 &&
+    tournament.leagueMatches.every(match => match.played);
+  const knockoutStarted = (tournament.knockoutRounds || []).length > 0;
 
   return `
     <h3 class="subheading">جدول لیگ</h3>
-    ${renderStandings(tournament, ids, tournament.leagueMatches)}
+    ${renderStandings(tournament, ids, tournament.leagueMatches, 4)}
+    <p class="mini-note">چهار تیم اول جدول، پس از پایان تمام مسابقات، به نیمه‌نهایی صعود می‌کنند.</p>
     <h3 class="subheading">برنامه مسابقات</h3>
     <div class="match-list">
       ${tournament.leagueMatches.map(match => `
@@ -898,7 +902,69 @@ function renderLeagueSection(tournament) {
         </div>
       `).join("")}
     </div>
+    <div class="form-section">
+      <h3 class="subheading">مرحله حذفی لیگ</h3>
+      ${knockoutStarted
+        ? renderBracket(tournament)
+        : `<p class="mini-note">${allPlayed ? "تمام مسابقات لیگ انجام شده؛ چهار تیم برتر آماده صعود هستند." : "پس از ثبت نتیجه تمام مسابقات لیگ، مرحله نیمه‌نهایی فعال می‌شود."}</p>`}
+      ${!knockoutStarted && allPlayed && tournament.status !== "done"
+        ? `<button class="primary-btn" id="startLeagueKnockoutBtn">صعود چهار تیم برتر و شروع نیمه‌نهایی ←</button>`
+        : ""}
+    </div>
   `;
+}
+
+function startKnockoutFromLeague() {
+  const tournament = getTournament();
+  if (!tournament || tournament.type !== "league") return;
+
+  if (tournament.status === "done") {
+    showToast("این تورنمنت به پایان رسیده است.");
+    return;
+  }
+  if ((tournament.knockoutRounds || []).length) {
+    showToast("مرحله حذفی قبلاً شروع شده است.");
+    return;
+  }
+  if (!tournament.leagueMatches.length ||
+      !tournament.leagueMatches.every(match => match.played)) {
+    showToast("ابتدا تمام مسابقات لیگ را انجام بده.");
+    return;
+  }
+
+  const standings = getStandings(
+    tournament,
+    allTeams(tournament).map(team => team.id),
+    tournament.leagueMatches
+  );
+  if (standings.length < 4) {
+    showToast("برای برگزاری نیمه‌نهایی، حداقل چهار تیم لازم است.");
+    return;
+  }
+
+  const first = standings[0].id;
+  const second = standings[1].id;
+  const third = standings[2].id;
+  const fourth = standings[3].id;
+  const makeMatch = (home, away) => ({
+    id: uid(), home, away,
+    homeScore: null, awayScore: null,
+    homeYellow: 0, awayYellow: 0,
+    homeRed: 0, awayRed: 0,
+    winner: null, played: false, bye: false
+  });
+
+  tournament.knockoutRounds = [{
+    name: "نیمه‌نهایی",
+    matches: [
+      makeMatch(first, fourth),
+      makeMatch(second, third)
+    ]
+  }];
+
+  saveData();
+  renderDetail(tournament);
+  showToast("چهار تیم برتر صعود کردند؛ نیمه‌نهایی آغاز شد.");
 }
 
 function renderBracket(tournament) {
@@ -1242,6 +1308,10 @@ document.addEventListener("click", event => {
 
   if (event.target.id === "startKnockoutBtn") {
     startKnockoutFromGroups();
+  }
+
+  if (event.target.id === "startLeagueKnockoutBtn") {
+    startKnockoutFromLeague();
   }
 });
 
