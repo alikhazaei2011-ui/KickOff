@@ -1,13 +1,13 @@
 
 "use strict";
 
-const CACHE_NAME = "kickoff-v9";
+const CACHE_NAME = "kickoff-v10";
 
 const FILES_TO_CACHE = [
   "./",
   "./index.html",
   "./style.css?v=9",
-  "./app.js?v=9",
+  "./app.js?v=10",
   "./manifest.json",
   "./logo.svg"
 ];
