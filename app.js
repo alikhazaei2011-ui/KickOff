@@ -25,6 +25,40 @@ function saveData() {
   localStorage.setItem(HISTORY_KEY, JSON.stringify(champions));
 }
 
+// مهاجرت خودکار تورنمنت‌های پایان‌یافته به تالار قهرمانان
+// رکورد قهرمانی مستقل از خود تورنمنت نگهداری می‌شود.
+function archiveCompletedTournaments() {
+  const completed = tournaments.filter(tournament =>
+    tournament.status === "done" && tournament.champion
+  );
+
+  completed.forEach(tournament => {
+    const alreadySaved = champions.some(item =>
+      item.tournamentId === tournament.id
+    );
+
+    if (!alreadySaved) {
+      champions.unshift({
+        id: uid(),
+        tournamentId: tournament.id,
+        tournamentName: tournament.name,
+        champion: tournament.champion.teamName || tournament.champion.name || "قهرمان",
+        playerName: tournament.champion.playerName || "",
+        runnerUp: tournament.runnerUp?.teamName || "",
+        runnerUpPlayer: tournament.runnerUp?.playerName || "",
+        date: tournament.finishedAt || tournament.createdAt || new Date().toISOString()
+      });
+    }
+  });
+
+  if (completed.length) {
+    tournaments = tournaments.filter(tournament => tournament.status !== "done");
+    saveData();
+  }
+}
+
+archiveCompletedTournaments();
+
 function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }
@@ -827,6 +861,7 @@ function finishTournament(tournament, championId, runnerUpId) {
   tournament.status = "done";
   tournament.finishedAt = new Date().toISOString();
 
+  // ابتدا قهرمانی را مستقل ذخیره کن تا با حذف تورنمنت از بین نرود.
   champions.unshift({
     id: uid(),
     tournamentId: tournament.id,
@@ -838,6 +873,8 @@ function finishTournament(tournament, championId, runnerUpId) {
     date: tournament.finishedAt
   });
 
+  // تورنمنت تمام‌شده از فهرست فعال‌ها خارج می‌شود؛ تاریخچه باقی می‌ماند.
+  tournaments = tournaments.filter(item => item.id !== tournament.id);
   saveData();
 }
 
@@ -1280,8 +1317,8 @@ function confirmDelete() {
 
   const id = pendingDeleteId;
   tournaments = tournaments.filter(tournament => tournament.id !== id);
-  champions = champions.filter(champion => champion.tournamentId !== id);
 
+  // حذف تورنمنت نباید رکورد قهرمانی ثبت‌شده را از تالار قهرمانان پاک کند.
   if (currentTournamentId === id) currentTournamentId = null;
 
   pendingDeleteId = null;
