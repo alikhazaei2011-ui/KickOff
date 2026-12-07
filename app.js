@@ -25,18 +25,12 @@ function saveData() {
   localStorage.setItem(HISTORY_KEY, JSON.stringify(champions));
 }
 
-// مهاجرت خودکار تورنمنت‌های پایان‌یافته به تالار قهرمانان
-// رکورد قهرمانی مستقل از خود تورنمنت نگهداری می‌شود.
+// تورنمنت‌های تمام‌شده در آرشیو خود باقی می‌مانند؛ فقط از فهرست فعال جدا می‌شوند.
 function archiveCompletedTournaments() {
-  const completed = tournaments.filter(tournament =>
+  tournaments.filter(tournament =>
     tournament.status === "done" && tournament.champion
-  );
-
-  completed.forEach(tournament => {
-    const alreadySaved = champions.some(item =>
-      item.tournamentId === tournament.id
-    );
-
+  ).forEach(tournament => {
+    const alreadySaved = champions.some(item => item.tournamentId === tournament.id);
     if (!alreadySaved) {
       champions.unshift({
         id: uid(),
@@ -50,11 +44,7 @@ function archiveCompletedTournaments() {
       });
     }
   });
-
-  if (completed.length) {
-    tournaments = tournaments.filter(tournament => tournament.status !== "done");
-    saveData();
-  }
+  saveData();
 }
 
 archiveCompletedTournaments();
@@ -861,21 +851,22 @@ function finishTournament(tournament, championId, runnerUpId) {
   tournament.status = "done";
   tournament.finishedAt = new Date().toISOString();
 
-  // ابتدا قهرمانی را مستقل ذخیره کن تا با حذف تورنمنت از بین نرود.
-  champions.unshift({
-    id: uid(),
-    tournamentId: tournament.id,
-    tournamentName: tournament.name,
-    champion: champion.name,
-    playerName: champion.playerName,
-    runnerUp: runnerUp?.name || "",
-    runnerUpPlayer: runnerUp?.playerName || "",
-    date: tournament.finishedAt
-  });
+  // قهرمانی مستقل در تالار ثبت می‌شود و خود تورنمنت با تمام نتایج در آرشیو می‌ماند.
+  if (!champions.some(item => item.tournamentId === tournament.id)) {
+    champions.unshift({
+      id: uid(),
+      tournamentId: tournament.id,
+      tournamentName: tournament.name,
+      champion: champion.name,
+      playerName: champion.playerName,
+      runnerUp: runnerUp?.name || "",
+      runnerUpPlayer: runnerUp?.playerName || "",
+      date: tournament.finishedAt
+    });
+  }
 
-  // تورنمنت تمام‌شده از فهرست فعال‌ها خارج می‌شود؛ تاریخچه باقی می‌ماند.
-  tournaments = tournaments.filter(item => item.id !== tournament.id);
   saveData();
+  renderAll();
 }
 
 function renderMatch(match, tournament) {
@@ -1274,9 +1265,19 @@ function renderHome() {
 }
 
 function renderTournaments() {
-  document.getElementById("allTournaments").innerHTML = tournaments.length
-    ? tournaments.map(renderTournamentCard).join("")
-    : `<div class="empty-state"><b class="empty-icon">${icon("ball", 38)}</b>هنوز تورنمنتی وجود ندارد.<br>با ساخت تورنمنت جدید شروع کن.</div>`;
+  const active = tournaments.filter(tournament => tournament.status !== "done");
+  const completed = tournaments.filter(tournament => tournament.status === "done");
+
+  document.getElementById("allTournaments").innerHTML = active.length
+    ? active.map(renderTournamentCard).join("")
+    : `<div class="empty-state"><b class="empty-icon">${icon("ball", 38)}</b>تورنمنت فعالی وجود ندارد.<br>یک رقابت جدید بساز.</div>`;
+
+  const completedContainer = document.getElementById("completedTournaments");
+  if (completedContainer) {
+    completedContainer.innerHTML = completed.length
+      ? completed.map(renderTournamentCard).join("")
+      : `<div class="empty-state"><b class="empty-icon">${icon("trophy", 38)}</b>هنوز تورنمنت انجام‌شده‌ای وجود ندارد.</div>`;
+  }
 }
 
 function renderHistory() {
